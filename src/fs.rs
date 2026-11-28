@@ -1,16 +1,8 @@
-use std::{
-    env,
-    fs::Metadata,
-    io::ErrorKind,
-    os::unix::fs::{MetadataExt, PermissionsExt},
-    path::PathBuf,
-    str::from_utf8,
-    time::SystemTime,
-};
+use std::{env, os::unix::fs::PermissionsExt, path::PathBuf, str::from_utf8, time::SystemTime};
 
 use color_eyre::{Result, eyre::Context};
 use tokio::{
-    fs::{self, File, metadata, read_dir},
+    fs::{self, File, read_dir},
     io::AsyncReadExt,
     task,
 };
@@ -114,13 +106,14 @@ impl FileEntry {
     ///
     /// [`false`] => is binary
     ///
-    /// Returns [`Ok(true)`] if the file is empty, is a valid UTF-8 string, or the bytes are a
+    /// # Returns
+    /// - `Ok(true)` => if the file is empty, is a valid UTF-8 string, or the bytes are a
     /// valid UTF-8 string except that they end part-way through a character (like a 4-byte emoji).
     ///
-    /// Returns [`Ok(false)`] if the file contains a NUL (0x00) in the first 4096 bytes of the file or if the bytes contain an
+    /// - `Ok(false)` => if the file contains a NUL (0x00) in the first 4096 bytes of the file or if the bytes contain an
     /// invalid UTF-8 byte.
     ///
-    /// # Error
+    /// # Errors
     /// - If the file cannot be opened or read, it will return an [`Err`]
     ///
     /// # Limitation

@@ -1,15 +1,11 @@
-use futures::{FutureExt, StreamExt};
-use std::{env, io::stdout, process::Stdio};
+mod commands;
+mod events;
+mod update;
+
+use std::env;
 
 use color_eyre::Result;
-use crossterm::{
-    event::{
-        DisableMouseCapture, EnableMouseCapture, Event, EventStream, KeyCode, KeyEvent,
-        KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-    },
-    execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-};
+use crossterm::event::EventStream;
 use ratatui::{
     DefaultTerminal,
     layout::{Position, Rect},
@@ -17,27 +13,8 @@ use ratatui::{
 };
 
 use crate::{
-    config::Config,
-    dirview::DirView,
-    error::UiError,
-    fs::{EntryType, FileEntry},
+    config::Config, contextmenu::ContextMenuView, dirview::DirView, error::AppError, fs::FileEntry,
 };
-
-#[derive(Debug, Default)]
-pub enum Mode {
-    #[default]
-    Browsing,
-    Delete {
-        permanent: bool,
-    },
-    Rename {
-        input: Input,
-    },
-    Add {
-        input: Input,
-    },
-    Visual,
-}
 
 #[derive(Debug, Default)]
 pub struct Input {
@@ -67,6 +44,37 @@ impl Input {
     }
 }
 
+#[derive(Debug)]
+pub enum HitTarget {
+    Row(usize),
+    OutOfBounds,
+    HeaderClick,
+    Empty,
+}
+
+#[derive(Debug)]
+pub struct MouseTarget {
+    pub target: HitTarget,
+    pub pos: Position,
+}
+
+#[derive(Debug, Default)]
+pub enum Mode {
+    #[default]
+    Browsing,
+    Delete {
+        permanent: bool,
+    },
+    Rename {
+        input: Input,
+    },
+    Add {
+        input: Input,
+    },
+    Visual,
+    ContextMenu(ContextMenuView),
+}
+
 pub enum Message {
     MoveUp,
     MoveDown,
@@ -74,7 +82,7 @@ pub enum Message {
     GoParent,
     ToggleHidden,
     Quit,
-    CancelConfirm,
+    DefaultMode,
     RequestDelete { permanent: bool },
     ConfirmDelete,
     RequestRename { curr_file: FileEntry },
@@ -85,6 +93,8 @@ pub enum Message {
     Yank,
     Paste,
     SelectRow(usize),
+    ContextMenu(MouseTarget),
+    ChangeHover(HitTarget),
 }
 
 pub enum Command {
@@ -105,7 +115,7 @@ pub struct App {
     // Event stream.
     pub event_stream: EventStream,
     pub dir_view: DirView,
-    pub error: Option<UiError>,
+    pub error: Option<AppError>,
     pub config: Config,
     pub mode: Mode,
     pub table_state: TableState,
@@ -137,311 +147,5 @@ impl App {
             self.handle_crossterm_events(&mut terminal).await?;
         }
         Ok(())
-    }
-
-    pub async fn handle_file(&mut self, terminal: &mut DefaultTerminal) -> Result<()> {
-        let (f, is_txt) = self.dir_view.check_file().await?;
-        if is_txt {
-            disable_raw_mode()?;
-            let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
-            execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
-            let res = f.edit_file().await;
-            enable_raw_mode()?;
-            execute!(terminal.backend_mut(), EnterAlternateScreen)?;
-
-            execute!(terminal.backend_mut(), EnableMouseCapture)?;
-            terminal.clear()?;
-            // terminal is restored, so now it's safe to report the editor's failure
-            if let Err(e) = res {
-                self.error = Some(UiError::from_report(e, &f.path));
-            }
-        } else if let Err(e) = tokio::process::Command::new("xdg-open")
-            .arg(&f.path)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            self.error = Some(UiError::from_io(e, &f.path));
-        }
-        Ok(())
-    }
-
-    pub async fn handle_command(
-        &mut self,
-        command: Command,
-        terminal: &mut DefaultTerminal,
-    ) -> Result<()> {
-        match command {
-            Command::None => {}
-            Command::OpenSelected => {
-                if let Some(e) = self.dir_view.get_entry_type().await {
-                    match e {
-                        EntryType::Directory => {
-                            if let Err(e) = self.dir_view.open_dir().await {
-                                self.error = Some(e);
-                            };
-                        }
-                        EntryType::File => {
-                            self.handle_file(terminal).await?;
-                        }
-                        EntryType::Symlink { is_dir, .. } => match is_dir {
-                            Some(a) => {
-                                if a {
-                                    if let Err(e) = self.dir_view.open_dir().await {
-                                        self.error = Some(e);
-                                    };
-                                } else {
-                                    self.handle_file(terminal).await?;
-                                }
-                            }
-                            None => return Ok(()),
-                        },
-                    }
-                }
-            }
-            Command::GoParent => self.dir_view.go_parent().await?,
-            Command::Delete { permanent: normal } => {
-                if let Err(e) = self.dir_view.delete(normal).await {
-                    self.error = Some(e)
-                }
-            }
-            Command::Rename { input } => self.dir_view.rename(input.text).await?,
-            Command::Add { input } => {
-                if let Err(e) = self.dir_view.add(input.text).await {
-                    self.error = Some(e);
-                }
-            }
-            Command::Yank => self.dir_view.copy(),
-            Command::Paste => {
-                if let Err(e) = self.dir_view.paste().await {
-                    self.error = Some(e)
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    pub fn update(&mut self, action: Option<Message>) -> Command {
-        if let Some(a) = action {
-            match a {
-                Message::MoveUp => {
-                    self.dir_view.move_up();
-                }
-                Message::MoveDown => {
-                    self.dir_view.move_down();
-                }
-                Message::Open => return Command::OpenSelected,
-
-                Message::GoParent => return Command::GoParent,
-                Message::ToggleHidden => {
-                    self.dir_view.is_hidden = !self.dir_view.is_hidden;
-                }
-                Message::Quit => {
-                    self.quit();
-                }
-                Message::ConfirmDelete => {
-                    let Mode::Delete { permanent } =
-                        std::mem::replace(&mut self.mode, Mode::Browsing)
-                    else {
-                        return Command::None;
-                    };
-                    return Command::Delete { permanent };
-                }
-                Message::RequestDelete { permanent } => self.mode = Mode::Delete { permanent },
-                Message::CancelConfirm => self.mode = Mode::Browsing,
-                Message::RequestRename { curr_file } => {
-                    let input = Input {
-                        text: curr_file.name.clone(),
-                        cursor: curr_file.name.len(),
-                    };
-                    self.mode = Mode::Rename { input }
-                }
-                Message::ToggleVisual => self.mode = Mode::Visual,
-                Message::Rename => {
-                    let Mode::Rename { input } = std::mem::replace(&mut self.mode, Mode::Browsing)
-                    else {
-                        return Command::None;
-                    };
-                    return Command::Rename { input };
-                }
-                Message::Add => {
-                    let Mode::Add { input } = std::mem::replace(&mut self.mode, Mode::Browsing)
-                    else {
-                        return Command::None;
-                    };
-                    return Command::Add { input };
-                }
-                Message::RequestAdd => {
-                    self.mode = Mode::Add {
-                        input: Input::default(),
-                    }
-                }
-                Message::Yank => return Command::Yank,
-                Message::Paste => return Command::Paste,
-                Message::SelectRow(i) => {
-                    self.dir_view.select(i);
-                }
-            }
-        }
-        Command::None
-    }
-
-    /// Handles the key events and updates the state of [`App`].
-    pub fn on_key_event(&mut self, key: KeyEvent) -> Option<Message> {
-        match &mut self.mode {
-            Mode::Browsing => match (key.modifiers, key.code) {
-                (_, KeyCode::Char('q'))
-                | (KeyModifiers::CONTROL, KeyCode::Char('c') | KeyCode::Char('C')) => {
-                    Some(Message::Quit)
-                }
-                (_, KeyCode::Up | KeyCode::Char('k')) => Some(Message::MoveUp),
-                (_, KeyCode::Down | KeyCode::Char('j')) => Some(Message::MoveDown),
-                (_, KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right) => Some(Message::Open),
-                (_, KeyCode::Backspace | KeyCode::Char('h') | KeyCode::Left) => {
-                    Some(Message::GoParent)
-                }
-                (_, KeyCode::Char('d')) => Some(Message::RequestDelete { permanent: false }),
-                (_, KeyCode::Char('D')) => Some(Message::RequestDelete { permanent: true }),
-                (_, KeyCode::Char('r')) => {
-                    let curr_file = self.dir_view.get_curr_file().unwrap();
-                    Some(Message::RequestRename {
-                        curr_file: curr_file.clone(),
-                    })
-                }
-                (_, KeyCode::Char('.')) => Some(Message::ToggleHidden),
-                (_, KeyCode::Char('a')) => Some(Message::RequestAdd),
-                (_, KeyCode::Char('v')) => Some(Message::ToggleVisual),
-                (_, KeyCode::Char('y')) => Some(Message::Yank),
-                (_, KeyCode::Char('p')) => Some(Message::Paste),
-
-                _ => None,
-            },
-            Mode::Delete { .. } => match (key.modifiers, key.code) {
-                (_, KeyCode::Char('y')) => Some(Message::ConfirmDelete),
-                (_, KeyCode::Char('n') | KeyCode::Esc) => Some(Message::CancelConfirm),
-                _ => None,
-            },
-            Mode::Rename { input } => match key.code {
-                KeyCode::Char('/') => None,
-                KeyCode::Left => {
-                    input.move_left();
-                    None
-                }
-                KeyCode::Right => {
-                    input.move_right();
-                    None
-                }
-                KeyCode::Char(c) => {
-                    input.text.insert(input.cursor, c);
-                    input.cursor += c.len_utf8();
-                    None
-                }
-                KeyCode::Backspace => {
-                    if input.cursor > 0 {
-                        input.move_left();
-                        input.text.remove(input.cursor);
-                    }
-                    None
-                }
-                KeyCode::Enter => {
-                    // fire the actual rename, same two-step
-                    // confirm-pattern as delete: Action::ConfirmRename
-                    Some(Message::Rename)
-                }
-                KeyCode::Esc => Some(Message::CancelConfirm),
-                _ => None,
-            },
-            Mode::Visual => match key.code {
-                KeyCode::Esc => Some(Message::CancelConfirm),
-                _ => None,
-            },
-            Mode::Add { input } => match key.code {
-                KeyCode::Left => {
-                    input.move_left();
-                    None
-                }
-                KeyCode::Right => {
-                    input.move_right();
-                    None
-                }
-                KeyCode::Char(c) => {
-                    input.text.insert(input.cursor, c);
-                    input.cursor += c.len_utf8();
-                    None
-                }
-                KeyCode::Backspace => {
-                    if input.cursor > 0 {
-                        input.move_left();
-                        input.text.remove(input.cursor);
-                    }
-                    None
-                }
-                KeyCode::Enter => {
-                    // fire the actual rename, same two-step
-                    // confirm-pattern as delete: Action::ConfirmRename
-                    Some(Message::Add)
-                }
-                KeyCode::Esc => Some(Message::CancelConfirm),
-                _ => None,
-            },
-        }
-    }
-
-    pub fn on_mouse_event(&self, mouse: MouseEvent) -> Option<Message> {
-        match mouse.kind {
-            MouseEventKind::Down(MouseButton::Left) => {
-                let pos = Position::new(mouse.column, mouse.row);
-                if !self.table_area.contains(pos) {
-                    return None;
-                }
-
-                let row_in_table = (mouse.row - self.table_area.y).checked_sub(1)?;
-                let idx = row_in_table as usize + self.table_state.offset();
-
-                let len = self.dir_view.displayed().len();
-                if idx >= len {
-                    return None;
-                }
-                if idx == self.dir_view.get_selected() {
-                    Some(Message::Open)
-                } else {
-                    Some(Message::SelectRow(idx))
-                }
-            }
-            _ => None,
-        }
-    }
-
-    /// Reads the crossterm events and updates the state of [`App`].
-    pub async fn handle_crossterm_events(
-        &mut self,
-        terminal: &mut DefaultTerminal,
-    ) -> color_eyre::Result<()> {
-        let event = self.event_stream.next().fuse().await;
-        match event {
-            Some(Ok(evt)) => match evt {
-                Event::Key(key) if key.kind == KeyEventKind::Press => {
-                    self.error = None;
-                    let message = self.on_key_event(key);
-                    let command = self.update(message);
-                    self.handle_command(command, terminal).await?;
-                }
-                Event::Mouse(m) => {
-                    let message = self.on_mouse_event(m);
-                    let command = self.update(message);
-                    self.handle_command(command, terminal).await?;
-                }
-                Event::Resize(_, _) => {}
-                _ => {}
-            },
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// Set running to false to quit the application.
-    fn quit(&mut self) {
-        self.running = false;
     }
 }
