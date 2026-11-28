@@ -11,11 +11,7 @@ const MIN: u64 = 60;
 const HOUR: u64 = 60 * MIN;
 const DAY: u64 = 24 * HOUR;
 
-use crate::{
-    App,
-    app::{ContextMenuView, Mode},
-    fs::FileEntry,
-};
+use crate::{App, app::Mode, contextmenu::ContextMenuView, fs::FileEntry};
 impl App {
     /// Renders the user interface.
     ///

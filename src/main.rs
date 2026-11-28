@@ -1,5 +1,6 @@
 mod app;
 mod config;
+mod contextmenu;
 mod dirview;
 mod error;
 mod fs;
