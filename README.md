@@ -10,17 +10,21 @@ A simple TUI file browser built with ratatui. WIP. This is mostly a learning pro
 - BACKSPACE/h/left -> go to parent directory
 - ESC/q/Ctrl+C -> Close
 - Left Mouse Button - Select/Open
+- Right Click - Open Context Menu
+
+# Example
+![BFB in action](./assets/demo.gif)
+
 
 ## Features
 - Directory Traversal
 - Open Files using `xdg-open` or using the `$EDITOR` envar after inspecting the file
   - If `$EDITOR` is not set, it will fallback to `vi`
-
 ### Features to be developed
 - [x] Viewing symlink directories and files.
 - [x] Modify and add new files
 - [x] Add new Error types that can display on the frontend
-- [ ] Mouse support
+- [x] Mouse support
 - [ ] Custom keybindings (needs config file)
 - [ ] File Previews
 - [ ] Add more Nerd Font icons for file
@@ -53,6 +57,9 @@ or if you are using Nix
 ```bash
 nix run
 ```
+
+### Note:
+In this current iteration, where you run the application is where the log file will be produced. This will be fixed in a later commit (sorry im lazy at the time of writing this)
 
 ## Acknowledgements
 
