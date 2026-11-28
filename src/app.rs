@@ -2,17 +2,10 @@ mod commands;
 mod events;
 mod update;
 
-use std::{env, process::Stdio};
+use std::env;
 
 use color_eyre::Result;
-use crossterm::{
-    event::{
-        DisableMouseCapture, EnableMouseCapture, Event, EventStream, KeyCode, KeyEvent,
-        KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-    },
-    execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
-};
+use crossterm::event::EventStream;
 use ratatui::{
     DefaultTerminal,
     layout::{Position, Rect},
@@ -20,11 +13,7 @@ use ratatui::{
 };
 
 use crate::{
-    config::Config,
-    contextmenu::ContextMenuView,
-    dirview::DirView,
-    error::AppError,
-    fs::{EntryType, FileEntry},
+    config::Config, contextmenu::ContextMenuView, dirview::DirView, error::AppError, fs::FileEntry,
 };
 
 #[derive(Debug, Default)]

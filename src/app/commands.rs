@@ -14,6 +14,8 @@ use crate::{error::AppError, fs::EntryType};
 use super::{App, Command};
 
 impl App {
+    /// Handles the file either in the terminal by opening up a terminal text editor or a default
+    /// app via xdg-open
     pub async fn handle_file(&mut self, terminal: &mut DefaultTerminal) -> Result<()> {
         let (f, is_txt) = self.dir_view.check_file().await?;
         if is_txt {
@@ -41,6 +43,10 @@ impl App {
         Ok(())
     }
 
+    /// Executes commands produced by the application's update function
+    ///
+    /// Handles functions such as filesystem operations or opening files
+    /// Updates application state with the results.
     pub async fn handle_command(
         &mut self,
         command: Command,

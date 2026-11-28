@@ -203,6 +203,8 @@ impl App {
         }
     }
 
+    /// Discovers where the cursor is using the area of the table/list and the offset provided by
+    /// the state of the table or list for context menu and the main body of the file browser.
     fn cursor_loc(&self, mouse: MouseEvent) -> MouseTarget {
         let pos = Position::new(mouse.column, mouse.row);
 

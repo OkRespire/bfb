@@ -2,6 +2,12 @@ use super::{App, Command, HitTarget, Input, Message, Mode};
 use crate::contextmenu::ContextMenuView;
 
 impl App {
+    /// Handles application state transitions.
+    ///
+    /// Converts incoming messages into state changes and commands.
+    /// Any returned command is passed to the command handler for execution.
+    /// Commands represent operations that may involve asynchronous functions,
+    /// such as filesystem modifications.
     pub fn update(&mut self, action: Option<Message>) -> Command {
         if let Some(a) = action {
             match a {

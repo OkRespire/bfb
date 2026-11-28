@@ -92,16 +92,6 @@ impl PartialOrd for FileEntry {
 }
 
 impl FileEntry {
-    pub fn bogus() -> Self {
-        Self {
-            name: "blank".to_string(),
-            path: env::home_dir().unwrap(),
-            size: None,
-            modified: None,
-            ent_type: EntryType::File,
-            permissions: 0u32,
-        }
-    }
     pub async fn edit_file(&self) -> Result<()> {
         let editor = env::var("EDITOR").unwrap_or_else(|_| "vi".to_string());
         tokio::process::Command::new(editor)
@@ -116,13 +106,14 @@ impl FileEntry {
     ///
     /// [`false`] => is binary
     ///
-    /// Returns [`Ok(true)`] if the file is empty, is a valid UTF-8 string, or the bytes are a
+    /// # Returns
+    /// - `Ok(true)` => if the file is empty, is a valid UTF-8 string, or the bytes are a
     /// valid UTF-8 string except that they end part-way through a character (like a 4-byte emoji).
     ///
-    /// Returns [`Ok(false)`] if the file contains a NUL (0x00) in the first 4096 bytes of the file or if the bytes contain an
+    /// - `Ok(false)` => if the file contains a NUL (0x00) in the first 4096 bytes of the file or if the bytes contain an
     /// invalid UTF-8 byte.
     ///
-    /// # Error
+    /// # Errors
     /// - If the file cannot be opened or read, it will return an [`Err`]
     ///
     /// # Limitation
