@@ -58,6 +58,9 @@ or if you are using Nix
 nix run
 ```
 
+## Pre-release
+You can find the pre-release version [here](https://github.com/OkRespire/bfb/releases)
+
 ### Note:
 In this current iteration, where you run the application is where the log file will be produced. This will be fixed in a later commit (sorry im lazy at the time of writing this)
 

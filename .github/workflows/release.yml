@@ -58,12 +58,13 @@ jobs:
               cp "$file" "dist/${PACKAGE}/"
             fi
           done
-
           tar -czf "dist/${PACKAGE}.tar.gz" \
             -C dist "$PACKAGE"
 
-          sha256sum "dist/${PACKAGE}.tar.gz" \
-            > "dist/${PACKAGE}.tar.gz.sha256"
+          (
+            cd dist
+            sha256sum "${PACKAGE}.tar.gz" > "${PACKAGE}.tar.gz.sha256"
+          )
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
