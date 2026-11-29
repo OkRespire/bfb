@@ -31,7 +31,7 @@
         cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
 
         # programs bfb shells out to at runtime
-        runtimeDeps = [ pkgs.xdg-utils ];
+        runtimeDeps = if pkgs.stdenv.hostPlatform.isLinux then [ pkgs.xdg-utils ] else [ ];
 
         commonArgs = {
           pname = cargoToml.package.name;
@@ -39,10 +39,12 @@
           src = craneLib.cleanCargoSource (craneLib.path ./.);
           strictDeps = true;
           nativeBuildInputs = [
-            pkgs.mold
             pkgs.makeWrapper
+          ]
+          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.mold
           ];
-          RUSTFLAGS = "-C link-arg=-fuse-ld=mold -C link-arg=-B${pkgs.mold}/bin";
+          RUSTFLAGS = pkgs.lib.optionalString pkgs.stdenv.isLinux "-C link-arg=-fuse-ld=mold -C link-arg=-B${pkgs.mold}/bin";
         };
         cargoArtifacts = craneLib.buildDepsOnly commonArgs;
         bfb = craneLib.buildPackage (
