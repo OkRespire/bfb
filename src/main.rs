@@ -18,12 +18,19 @@ use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::app::App;
 
+use clap::Parser;
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     color_eyre::install()?;
     let _guard = init_logging();
     tracing::info!("bfb starting up");
 
+    let _cli = Cli::parse();
     let app = App::new().await?;
     let terminal = ratatui::init();
     execute!(stdout(), EnableMouseCapture)?;

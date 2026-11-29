@@ -1,15 +1,15 @@
 [package]
 name = "bfb"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 description = "Boring File Browser: A simple file browser"
 authors = ["OkRespire <148709418+OkRespire@users.noreply.github.com.>"]
 license = "MIT"
 edition = "2024"
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
 color-eyre = "0.6.5"
 crossterm = { version = "0.29.0", features = ["event-stream"] }
-edit = "0.1.5"
 futures = "0.3.32"
 ratatui = "0.30.2"
 thiserror = "2.0.21"
