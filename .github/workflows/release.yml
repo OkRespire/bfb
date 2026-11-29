@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    - name: Build and publish Linux release
+      runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout/@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Validate version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+
+          CARGO_VERSION=$(cargo metadata \
+                     --no-deps \
+                     --format-version 1 |
+                     jq -r '.packages[] | select(.name == "bfb") | .version')
+
+           echo "Git tag: $TAG_VERSION"
+           echo "Cargo version: $CARGO_VERSION"
+
+           if [ "$TAG_VERSION" != "$CARGO_VERSION" ]; then
+             echo "::error::Git tag and Cargo.toml versions do not match!"
+             exit 1
+           fi
+
+
+      - name: build
+        run: cargo build --release --locked
+
+
+      - name: Package binary
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE="bfb-${VERSION}-x86_64-unknown-linux-gnu"
+
+          mkdir -p "dist/${PACKAGE}"
+
+          install -Dm755 target/release/bfb \
+            "dist/${PACKAGE}/bfb"
+
+          for file in README.md LICENSE; do
+            if [ -f "$file" ]; then
+              cp "$file" "dist/${PACKAGE}/"
+            fi
+          done
+
+          tar -czf "dist/${PACKAGE}.tar.gz" \
+            -C dist "$PACKAGE"
+
+          sha256sum "dist/${PACKAGE}.tar.gz" \
+            > "dist/${PACKAGE}.tar.gz.sha256"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+            prerelease: true
+            generate_release_notes: false
+        body: |
+          First public alpha release of bfb.
+
+          bfb is a simple, opinionated TUI file browser built with Rust and Ratatui.
+
+          This release introduces mouse support alongside the existing keyboard-driven
+          navigation and file operations.
+
+          This is an early release. Expect bugs and incomplete functionality.
+        files: |
+          dist/*.tar.gz
+          dist/*.sha256
+
+
+
