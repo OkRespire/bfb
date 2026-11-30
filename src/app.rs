@@ -14,6 +14,7 @@ use ratatui::{
 
 use crate::{
     config::Config, contextmenu::ContextMenuView, dirview::DirView, error::AppError, fs::FileEntry,
+    preview::PreviewState,
 };
 
 #[derive(Debug, Default)]
@@ -115,6 +116,7 @@ pub struct App {
     // Event stream.
     pub event_stream: EventStream,
     pub dir_view: DirView,
+    pub preview: PreviewState,
     pub error: Option<AppError>,
     pub config: Config,
     pub mode: Mode,
@@ -127,11 +129,13 @@ impl App {
     pub async fn new() -> Result<Self> {
         let curr_dir = env::current_dir().unwrap();
         let dir_view = DirView::new(curr_dir).await?;
+        let preview = PreviewState::new(dir_view.get_curr_file());
         Ok(Self {
             running: true,
             event_stream: EventStream::default(),
             config: Config::default(),
             dir_view,
+            preview,
             error: None,
             mode: Mode::default(),
             table_state: TableState::default(),

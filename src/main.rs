@@ -1,3 +1,4 @@
+mod preview;
 mod app;
 mod config;
 mod contextmenu;
