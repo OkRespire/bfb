@@ -70,16 +70,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           prerelease: true
-          generate_release_notes: false
-          body: |
-            First public alpha release of bfb.
-
-            bfb is a simple, opinionated TUI file browser built with Rust and Ratatui.
-
-            This release introduces mouse support alongside the existing keyboard-driven
-            navigation and file operations.
-
-            This is an early release. Expect bugs and incomplete functionality.
+          generate_release_notes: true
           files: |
             dist/*.tar.gz
             dist/*.sha256
