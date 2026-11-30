@@ -20,13 +20,16 @@ A simple TUI file browser built with ratatui. WIP. This is mostly a learning pro
 - Directory Traversal
 - Open Files using `xdg-open` or using the `$EDITOR` envar after inspecting the file
   - If `$EDITOR` is not set, it will fallback to `vi`
+- Mouse support
+
+
 ### Features to be developed
 - [x] Viewing symlink directories and files.
 - [x] Modify and add new files
 - [x] Add new Error types that can display on the frontend
 - [x] Mouse support
-- [ ] Custom keybindings (needs config file)
 - [ ] File Previews
+- [ ] Custom keybindings (needs config file)
 - [ ] Add more Nerd Font icons for file
 - [ ] Add customisation
 - [ ] Iron out the creases (unseen bugs)
