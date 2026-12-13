@@ -107,9 +107,10 @@ pub enum Command {
     Add { input: Input },
     Yank,
     Paste,
+    UpdatePreview,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct App {
     /// Is the application running?
     pub running: bool,
@@ -129,7 +130,8 @@ impl App {
     pub async fn new() -> Result<Self> {
         let curr_dir = env::current_dir().unwrap();
         let dir_view = DirView::new(curr_dir).await?;
-        let preview = PreviewState::new(dir_view.get_curr_file());
+        let mut preview = PreviewState::new()?;
+        preview.new_prev(dir_view.get_curr_file()).await?;
         Ok(Self {
             running: true,
             event_stream: EventStream::default(),

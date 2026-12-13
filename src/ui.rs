@@ -1,3 +1,4 @@
+use color_eyre::Result;
 use std::{rc::Rc, time::SystemTime};
 
 use ratatui::{
@@ -6,12 +7,13 @@ use ratatui::{
     style::{Color, Style, Stylize},
     widgets::{Block, Cell, Clear, List, ListItem, Paragraph, Row, Table},
 };
+use ratatui_image::{StatefulImage, picker::Picker, protocol::StatefulProtocol};
 
 const MIN: u64 = 60;
 const HOUR: u64 = 60 * MIN;
 const DAY: u64 = 24 * HOUR;
 
-use crate::{App, app::Mode, contextmenu::ContextMenuView, fs::FileEntry};
+use crate::{App, app::Mode, contextmenu::ContextMenuView, fs::FileEntry, preview::PreviewState};
 impl App {
     /// Renders the user interface.
     ///
@@ -29,16 +31,36 @@ impl App {
         let top = chunks[0];
         let main_area = chunks[1];
         let status_area = chunks[2];
+        let main_chunks =
+            Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)])
+                .split(main_area);
         let status_chunks = Layout::horizontal([
             Constraint::Max(8),
             Constraint::Min(0),
             Constraint::Length(9),
         ])
         .split(status_area);
-        let displayed = self.dir_view.displayed();
-        self.table_area = main_area;
 
         let title = Paragraph::new(self.dir_view.cwd.to_string_lossy());
+        frame.render_widget(title, top);
+        self.make_main_area(frame, main_chunks);
+        self.make_status_bar(status_chunks, frame);
+        if let Mode::ContextMenu(cmv) = &mut self.mode {
+            let area = Self::context_menu_area(cmv.mt.pos, frame.area(), 20, 9);
+            cmv.list_area = area;
+            frame.render_widget(Clear, area);
+            Self::make_context_menu(frame, cmv);
+        }
+    }
+
+    fn make_main_area(&mut self, frame: &mut Frame<'_>, area: Rc<[Rect]>) {
+        self.table_area = area[0];
+
+        self.render_dir_table(frame, area[0]);
+        Self::render_preview_pane(frame, area[1], &mut self.preview)
+    }
+    fn render_dir_table(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let displayed = self.dir_view.displayed();
         let rows: Vec<Row> = displayed
             .iter()
             .enumerate()
@@ -67,7 +89,7 @@ impl App {
             self.table_state.select(None);
             let msg =
                 Paragraph::new("Your files are in another folder").alignment(Alignment::Center);
-            frame.render_widget(msg, main_area);
+            frame.render_widget(msg, area);
         } else {
             let table = Table::new(rows, widths)
                 .header(Row::new(["Name", "Size", "Modified"]).style(Style::new().bold()))
@@ -75,16 +97,45 @@ impl App {
                 .row_highlight_style(Style::new().bg(Color::LightBlue).fg(Color::White).bold());
             self.table_state.select(Some(self.dir_view.get_selected()));
 
-            frame.render_stateful_widget(table, main_area, &mut self.table_state);
+            frame.render_stateful_widget(table, area, &mut self.table_state);
         }
+    }
 
-        frame.render_widget(title, top);
-        self.make_status_bar(status_chunks, frame);
-        if let Mode::ContextMenu(cmv) = &mut self.mode {
-            let area = Self::context_menu_area(cmv.mt.pos, frame.area(), 20, 9);
-            cmv.list_area = area;
-            frame.render_widget(Clear, area);
-            Self::make_context_menu(frame, cmv);
+    fn render_preview_pane(frame: &mut Frame<'_>, area: Rect, preview: &mut PreviewState) {
+        let preview = match &mut preview.content {
+            Some(p) => p,
+            None => return,
+        };
+        match preview {
+            crate::preview::Preview::Text(s) => {
+                let p = Paragraph::new(s.as_str()).block(Block::bordered().title("Preview"));
+                frame.render_widget(p, area);
+            }
+            crate::preview::Preview::Image(img) => {
+                let block = Block::bordered().title("Preview");
+                let inner_area = block.inner(area);
+                frame.render_widget(block, area);
+                let img_state = StatefulImage::default();
+                frame.render_stateful_widget(img_state, inner_area, img);
+            }
+            crate::preview::Preview::Binary => {
+                let p = Paragraph::new("Binary File, No preview")
+                    .block(Block::bordered().title("Preview"));
+                frame.render_widget(p, area);
+            }
+            crate::preview::Preview::Directory(items) => {
+                let list_item: Vec<ListItem> = items
+                    .iter()
+                    .map(|p| ListItem::new(format!("{}", p)))
+                    .collect();
+                let list = List::new(list_item).block(Block::bordered().title("Preview"));
+                frame.render_widget(list, area);
+            }
+            crate::preview::Preview::Unsupported => {
+                let p = Paragraph::new("Unsupported file, No preview :P")
+                    .block(Block::bordered().title("Preview"));
+                frame.render_widget(p, area);
+            }
         }
     }
 

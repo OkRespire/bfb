@@ -98,6 +98,9 @@ impl App {
                     self.error = Some(e)
                 }
             }
+            Command::UpdatePreview => {
+                self.preview.new_prev(self.dir_view.get_curr_file()).await?;
+            }
         }
 
         Ok(())
