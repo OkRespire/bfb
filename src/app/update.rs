@@ -122,6 +122,14 @@ impl App {
                         }
                     }
                 },
+                Message::PreviewLoaded {
+                    request_id,
+                    preview,
+                } => {
+                    if request_id == self.preview.request_id {
+                        self.preview.content = Some(preview);
+                    }
+                }
             }
         }
         Command::None

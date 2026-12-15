@@ -1,9 +1,5 @@
 use core::fmt;
-use std::{
-    fmt::Debug,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fmt::Debug, fs, path::Path};
 
 use crate::fs::{FileEntry, get_files};
 use color_eyre::Result;
@@ -34,7 +30,6 @@ impl Debug for Preview {
 pub struct PreviewState {
     pub content: Option<Preview>,
     // pub loading: bool,
-    pub path: Option<PathBuf>,
     pub request_id: u64,
     pub picker: Picker,
 }
@@ -47,65 +42,9 @@ impl PreviewState {
     pub fn new() -> Result<Self> {
         Ok(Self {
             content: None,
-            path: None,
             request_id: 0,
-            picker: Picker::from_query_stdio().expect("Expected graphics capability "),
+            picker: Picker::from_query_stdio()?,
         })
-    }
-    pub async fn new_prev(&mut self, curr_file_op: Option<&FileEntry>) -> Result<()> {
-        let start_request_id = self.next_request_id();
-        let file = match curr_file_op {
-            Some(fe) => fe,
-            None => return Ok(()),
-        };
-        let content = match file.ent_type {
-            crate::fs::EntryType::Directory => {
-                let files = get_files(&file.path).await?;
-                Preview::Directory(files)
-            }
-            crate::fs::EntryType::File => {
-                if is_image(&file.path) {
-                    let dyn_img = load_img(file.path.clone()).await?;
-                    let img = self.picker.new_resize_protocol(dyn_img);
-                    Preview::Image(img)
-                } else if file.is_text_file().await? {
-                    let file_contents = fs::read_to_string(&file.path)?;
-                    Preview::Text(file_contents)
-                } else {
-                    Preview::Binary
-                }
-            }
-            crate::fs::EntryType::Symlink {
-                is_dir, ref path, ..
-            } => match is_dir {
-                Some(dir) => {
-                    if dir {
-                        let files = get_files(path).await?;
-                        Preview::Directory(files)
-                    } else {
-                        if is_image(&path) {
-                            let dyn_img = load_img(path.clone()).await?;
-                            let img = self.picker.new_resize_protocol(dyn_img);
-                            Preview::Image(img)
-                        } else if file.is_text_file().await? {
-                            let file_contents = fs::read_to_string(&path)?;
-                            Preview::Text(file_contents)
-                        } else {
-                            Preview::Binary
-                        }
-                    }
-                }
-                None => Preview::Unsupported,
-            },
-        };
-
-        if self.request_id != start_request_id {
-            return Ok(());
-        }
-
-        self.content = Some(content);
-        self.path = Some(file.path.clone());
-        Ok(())
     }
 
     pub fn next_request_id(&mut self) -> u64 {
@@ -129,6 +68,54 @@ async fn load_img(path: std::path::PathBuf) -> Result<DynamicImage> {
     Ok(img)
 }
 
+pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Result<Preview> {
+    let file = match curr_file_op {
+        Some(fe) => fe,
+        None => return Ok(Preview::Unsupported),
+    };
+    let content = match file.ent_type {
+        crate::fs::EntryType::Directory => {
+            let files = get_files(&file.path).await?;
+            Preview::Directory(files)
+        }
+        crate::fs::EntryType::File => {
+            if is_image(&file.path) {
+                let dyn_img = load_img(file.path.clone()).await?;
+                let img = picker.new_resize_protocol(dyn_img);
+                Preview::Image(img)
+            } else if file.is_text_file().await? {
+                let file_contents = fs::read_to_string(&file.path)?;
+                Preview::Text(file_contents)
+            } else {
+                Preview::Binary
+            }
+        }
+        crate::fs::EntryType::Symlink {
+            is_dir, ref path, ..
+        } => match is_dir {
+            Some(dir) => {
+                if dir {
+                    let files = get_files(path).await?;
+                    Preview::Directory(files)
+                } else {
+                    if is_image(&path) {
+                        let dyn_img = load_img(path.clone()).await?;
+                        let img = picker.new_resize_protocol(dyn_img);
+                        Preview::Image(img)
+                    } else if file.is_text_file().await? {
+                        let file_contents = fs::read_to_string(&path)?;
+                        Preview::Text(file_contents)
+                    } else {
+                        Preview::Binary
+                    }
+                }
+            }
+            None => Preview::Unsupported,
+        },
+    };
+
+    Ok(content)
+}
 fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())

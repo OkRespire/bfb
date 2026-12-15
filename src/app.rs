@@ -4,18 +4,23 @@ mod update;
 
 use std::env;
 
+use crate::{
+    config::Config,
+    contextmenu::ContextMenuView,
+    dirview::DirView,
+    error::AppError,
+    fs::FileEntry,
+    preview::{Preview, PreviewState},
+};
 use color_eyre::Result;
 use crossterm::event::EventStream;
+use futures::{FutureExt, StreamExt};
 use ratatui::{
     DefaultTerminal,
     layout::{Position, Rect},
     widgets::TableState,
 };
-
-use crate::{
-    config::Config, contextmenu::ContextMenuView, dirview::DirView, error::AppError, fs::FileEntry,
-    preview::PreviewState,
-};
+use tokio::sync::mpsc::{self, Receiver, Sender};
 
 #[derive(Debug, Default)]
 pub struct Input {
@@ -96,6 +101,7 @@ pub enum Message {
     SelectRow(usize),
     ContextMenu(MouseTarget),
     ChangeHover(HitTarget),
+    PreviewLoaded { request_id: u64, preview: Preview },
 }
 
 pub enum Command {
@@ -119,6 +125,9 @@ pub struct App {
     pub dir_view: DirView,
     pub preview: PreviewState,
     pub error: Option<AppError>,
+
+    pub rx: Receiver<Message>,
+    pub tx: Sender<Message>,
     pub config: Config,
     pub mode: Mode,
     pub table_state: TableState,
@@ -130,8 +139,8 @@ impl App {
     pub async fn new() -> Result<Self> {
         let curr_dir = env::current_dir().unwrap();
         let dir_view = DirView::new(curr_dir).await?;
-        let mut preview = PreviewState::new()?;
-        preview.new_prev(dir_view.get_curr_file()).await?;
+        let preview = PreviewState::new()?;
+        let (tx, rx) = mpsc::channel(32);
         Ok(Self {
             running: true,
             event_stream: EventStream::default(),
@@ -142,15 +151,29 @@ impl App {
             mode: Mode::default(),
             table_state: TableState::default(),
             table_area: Rect::default(),
+            rx,
+            tx,
         })
     }
 
     /// Run the application's main loop.
     pub async fn run(mut self, mut terminal: DefaultTerminal) -> color_eyre::Result<()> {
         self.running = true;
+
+        self.handle_command(Command::UpdatePreview, &mut terminal)
+            .await?;
         while self.running {
             terminal.draw(|frame| self.draw(frame))?;
-            self.handle_crossterm_events(&mut terminal).await?;
+
+            tokio::select! {
+                event = self.event_stream.next().fuse() => {
+                    self.handle_crossterm_events(event, &mut terminal).await?;
+                },
+                message = self.rx.recv() => {
+                    let cmd = self.update(message);
+                    self.handle_command(cmd, &mut terminal).await?;
+                }
+            }
         }
         Ok(())
     }

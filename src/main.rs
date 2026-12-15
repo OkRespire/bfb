@@ -1,10 +1,10 @@
-mod preview;
 mod app;
 mod config;
 mod contextmenu;
 mod dirview;
 mod error;
 mod fs;
+mod preview;
 mod ui;
 
 use std::io::stdout;
@@ -14,6 +14,7 @@ use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
     execute,
 };
+use ratatui_image::picker::Picker;
 use tracing_appender::rolling;
 use tracing_subscriber::{EnvFilter, fmt};
 
@@ -29,6 +30,7 @@ struct Cli {}
 async fn main() -> Result<()> {
     color_eyre::install()?;
     let _guard = init_logging();
+    assert_send::<Picker>();
     tracing::info!("bfb starting up");
 
     let _cli = Cli::parse();
@@ -41,6 +43,7 @@ async fn main() -> Result<()> {
     result
 }
 
+fn assert_send<T: Send>() {}
 fn init_logging() -> tracing_appender::non_blocking::WorkerGuard {
     let file_appender = rolling::never(".", "bfb.log");
     let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);

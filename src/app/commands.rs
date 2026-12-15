@@ -9,7 +9,7 @@ use ratatui::DefaultTerminal;
 
 use color_eyre::Result;
 
-use crate::{error::AppError, fs::EntryType};
+use crate::{app::Message, error::AppError, fs::EntryType, preview::new_prev};
 
 use super::{App, Command};
 
@@ -61,6 +61,8 @@ impl App {
                             if let Err(e) = self.dir_view.open_dir().await {
                                 self.error = Some(e);
                             };
+
+                            self.update_preview().await;
                         }
                         EntryType::File => {
                             self.handle_file(terminal).await?;
@@ -73,6 +75,8 @@ impl App {
                                     };
                                 } else {
                                     self.handle_file(terminal).await?;
+
+                                    self.update_preview().await;
                                 }
                             }
                             None => return Ok(()),
@@ -80,7 +84,11 @@ impl App {
                     }
                 }
             }
-            Command::GoParent => self.dir_view.go_parent().await?,
+            Command::GoParent => {
+                self.dir_view.go_parent().await?;
+
+                self.update_preview().await;
+            }
             Command::Delete { permanent: normal } => {
                 if let Err(e) = self.dir_view.delete(normal).await {
                     self.error = Some(e)
@@ -99,10 +107,28 @@ impl App {
                 }
             }
             Command::UpdatePreview => {
-                self.preview.new_prev(self.dir_view.get_curr_file()).await?;
+                self.update_preview().await;
             }
         }
 
         Ok(())
+    }
+
+    async fn update_preview(&mut self) {
+        let file = self.dir_view.get_curr_file().cloned();
+        let tx = self.tx.clone();
+        let picker = self.preview.picker.clone();
+        let request_id = self.preview.next_request_id();
+        tokio::spawn(async move {
+            let preview = match new_prev(file.as_ref(), picker).await {
+                Ok(p) => p,
+                Err(e) => panic!("{}", e),
+            };
+            tx.send(Message::PreviewLoaded {
+                request_id,
+                preview,
+            })
+            .await
+        });
     }
 }
