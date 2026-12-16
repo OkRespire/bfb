@@ -92,6 +92,20 @@ impl PartialOrd for FileEntry {
 }
 
 impl FileEntry {
+    pub fn file_type(&self) -> Option<infer::Type> {
+        if self.ent_type == EntryType::Directory {
+            return None;
+        }
+
+        match infer::get_from_path(&self.path) {
+            Ok(p) => match p {
+                Some(p) => Some(p),
+                None => return None,
+            },
+            Err(_) => return None,
+        }
+    }
+
     pub async fn edit_file(&self) -> Result<()> {
         let editor = env::var("EDITOR").unwrap_or_else(|_| "vi".to_string());
         tokio::process::Command::new(editor)

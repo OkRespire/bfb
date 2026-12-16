@@ -1,10 +1,19 @@
 use core::fmt;
-use std::{fmt::Debug, fs, path::Path};
+use std::{
+    fmt::Debug,
+    fs,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use crate::fs::{FileEntry, get_files};
-use color_eyre::Result;
+use color_eyre::{
+    Result,
+    eyre::{ContextCompat, eyre},
+};
 use image::DynamicImage;
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
+use tokio::{io::AsyncReadExt, process::Command};
 
 pub enum Preview {
     Text(String),
@@ -34,10 +43,6 @@ pub struct PreviewState {
     pub picker: Picker,
 }
 
-const IMAGE_EXTENSIONS: &[&str] = &[
-    "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "ico", "avif", "heic", "heif",
-    "apng", "tga", "qoi",
-];
 impl PreviewState {
     pub fn new() -> Result<Self> {
         Ok(Self {
@@ -53,17 +58,50 @@ impl PreviewState {
     }
 }
 
-async fn load_img(path: std::path::PathBuf) -> Result<DynamicImage> {
-    let img = tokio::task::spawn_blocking(move || {
-        let mult = 10;
+async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
+    let clone_path = path.clone();
+    let mult = 10;
+    let img = match k.matcher_type() {
+        infer::MatcherType::Image => {
+            tokio::task::spawn_blocking(move || {
+                let dyn_img = image::open(path)?;
 
-        // ensures the image is upscaled to a readable size
-        let dyn_img = image::open(path)?;
-        let dyn_img = dyn_img.resize(96 * mult, 96 * mult, image::imageops::FilterType::Nearest);
+                let dyn_img =
+                    dyn_img.resize(96 * mult, 96 * mult, image::imageops::FilterType::Nearest);
 
-        Ok::<_, image::ImageError>(dyn_img)
-    })
-    .await??;
+                Ok::<_, color_eyre::Report>(dyn_img)
+            })
+            .await??
+        }
+        infer::MatcherType::Video => {
+            let mut child = Command::new("ffmpeg")
+                .arg("-i")
+                .arg(path)
+                .arg("-frames:v")
+                .arg("1")
+                .arg("-f")
+                .arg("rawvideo")
+                .arg("-pix_fmt")
+                .arg("rgb24")
+                .arg("pipe:1")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+
+            let mut stdout = child.stdout.take().context("ffmpeg stdout not piped")?;
+
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes).await?;
+
+            let (w, h) = probe_w_h(clone_path).await?;
+            let img_buf =
+                image::RgbImage::from_raw(w, h, bytes).context("Image can not be created")?;
+            let dyn_img = DynamicImage::ImageRgb8(img_buf);
+
+            dyn_img.resize(96 * mult, 96 * mult, image::imageops::FilterType::Nearest)
+        }
+        _ => unreachable!(),
+    };
 
     Ok(img)
 }
@@ -73,23 +111,13 @@ pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Resul
         Some(fe) => fe,
         None => return Ok(Preview::Unsupported),
     };
+    let kind = file.file_type();
     let content = match file.ent_type {
         crate::fs::EntryType::Directory => {
             let files = get_files(&file.path).await?;
             Preview::Directory(files)
         }
-        crate::fs::EntryType::File => {
-            if is_image(&file.path) {
-                let dyn_img = load_img(file.path.clone()).await?;
-                let img = picker.new_resize_protocol(dyn_img);
-                Preview::Image(img)
-            } else if file.is_text_file().await? {
-                let file_contents = fs::read_to_string(&file.path)?;
-                Preview::Text(file_contents)
-            } else {
-                Preview::Binary
-            }
-        }
+        crate::fs::EntryType::File => match_kind(kind, file, picker).await?,
         crate::fs::EntryType::Symlink {
             is_dir, ref path, ..
         } => match is_dir {
@@ -98,16 +126,7 @@ pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Resul
                     let files = get_files(path).await?;
                     Preview::Directory(files)
                 } else {
-                    if is_image(&path) {
-                        let dyn_img = load_img(path.clone()).await?;
-                        let img = picker.new_resize_protocol(dyn_img);
-                        Preview::Image(img)
-                    } else if file.is_text_file().await? {
-                        let file_contents = fs::read_to_string(&path)?;
-                        Preview::Text(file_contents)
-                    } else {
-                        Preview::Binary
-                    }
+                    match_kind(kind, file, picker).await?
                 }
             }
             None => Preview::Unsupported,
@@ -116,8 +135,51 @@ pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Resul
 
     Ok(content)
 }
-fn is_image(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| IMAGE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+
+async fn match_kind(
+    kind: Option<infer::Type>,
+    file: &FileEntry,
+    picker: Picker,
+) -> Result<Preview> {
+    let prev = match kind {
+        Some(k)
+            if matches!(
+                k.matcher_type(),
+                infer::MatcherType::Video | infer::MatcherType::Image
+            ) =>
+        {
+            let dyn_img = load_img(file.path.clone(), k).await?;
+            let img = picker.new_resize_protocol(dyn_img);
+            Preview::Image(img)
+        }
+        _ if file.is_text_file().await? => {
+            let file_contents = fs::read_to_string(&file.path)?;
+            Preview::Text(file_contents)
+        }
+        _ => Preview::Binary,
+    };
+    Ok(prev)
+}
+
+async fn probe_w_h(path: PathBuf) -> Result<(u32, u32)> {
+    let cmd = Command::new("ffprobe")
+        .arg("-v")
+        .arg("error")
+        .arg("-select_streams")
+        .arg("v:0")
+        .arg("-show_entries")
+        .arg("stream=width,height")
+        .arg("-of")
+        .arg("csv=s=x:p=0")
+        .arg(path)
+        .output()
+        .await?;
+
+    let output = String::from_utf8_lossy(&cmd.stdout);
+    let (w, h) = output
+        .trim()
+        .split_once("x")
+        .context("invalid dimenstions")?;
+
+    Ok((w.parse()?, h.parse()?))
 }

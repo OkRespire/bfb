@@ -109,6 +109,7 @@
           packages = [
             devToolchain
             pkgs.mold
+            pkgs.ffmpeg
           ]
           ++ runtimeDeps;
 
