@@ -43,6 +43,7 @@ A simple TUI file browser built with ratatui. WIP. This is mostly a learning pro
 - A terminal emulator supporting the Kitty graphics protocol
 - `chafa`
 - `pkg-config`
+- `glib`
 
 ## Building
 To build you can do
