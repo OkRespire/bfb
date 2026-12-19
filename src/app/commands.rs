@@ -62,8 +62,6 @@ impl App {
                             if let Err(e) = self.dir_view.open_dir().await {
                                 self.error = Some(e);
                             };
-
-                            self.update_preview().await;
                         }
                         EntryType::File => {
                             self.handle_file(terminal).await?;
@@ -76,14 +74,13 @@ impl App {
                                     };
                                 } else {
                                     self.handle_file(terminal).await?;
-
-                                    self.update_preview().await;
                                 }
                             }
                             None => return Ok(()),
                         },
                     }
                 }
+                self.update_preview().await;
             }
             Command::GoParent => {
                 self.dir_view.go_parent().await?;
