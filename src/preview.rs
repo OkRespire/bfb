@@ -12,6 +12,10 @@ use color_eyre::{
     eyre::{ContextCompat, eyre},
 };
 use image::DynamicImage;
+use lofty::{
+    file::{AudioFile, TaggedFileExt},
+    picture::PictureType,
+};
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
 use tokio::{io::AsyncReadExt, process::Command};
 
@@ -59,7 +63,6 @@ impl PreviewState {
 }
 
 async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
-    let clone_path = path.clone();
     let mult = 10;
     let img = match k.matcher_type() {
         infer::MatcherType::Image => {
@@ -77,12 +80,20 @@ async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
             let mut child = Command::new("ffmpeg")
                 .arg("-i")
                 .arg(path)
+                .arg("-threads")
+                .arg("1")
+                .arg("-vf")
+                .arg(format!(
+                    "scale={}:{}:force_original_aspect_ratio=decrease",
+                    96 * mult,
+                    96 * mult
+                ))
                 .arg("-frames:v")
                 .arg("1")
                 .arg("-f")
-                .arg("rawvideo")
-                .arg("-pix_fmt")
-                .arg("rgb24")
+                .arg("image2pipe")
+                .arg("-vcodec")
+                .arg("mjpeg")
                 .arg("pipe:1")
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -93,12 +104,39 @@ async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
             let mut bytes = Vec::new();
             stdout.read_to_end(&mut bytes).await?;
 
-            let (w, h) = probe_w_h(clone_path).await?;
-            let img_buf =
-                image::RgbImage::from_raw(w, h, bytes).context("Image can not be created")?;
-            let dyn_img = DynamicImage::ImageRgb8(img_buf);
+            let status = child.wait().await?;
+            if !status.success() {
+                return Err(eyre!("ffmpeg failed"));
+            }
 
-            dyn_img.resize(96 * mult, 96 * mult, image::imageops::FilterType::Nearest)
+            image::load_from_memory(&bytes)?
+        }
+        infer::MatcherType::Audio => {
+            tokio::task::spawn_blocking(move || {
+                let tagged_path = lofty::read_from_path(path)?;
+                let tag = tagged_path
+                    .primary_tag()
+                    .unwrap_or_else(|| tagged_path.first_tag().unwrap());
+
+                let pic = tag
+                    .pictures()
+                    .iter()
+                    .find(|p| p.pic_type() == PictureType::CoverFront)
+                    .or_else(|| tag.pictures().first());
+                let dyn_img = match pic {
+                    Some(pic) => {
+                        let mut d = image::load_from_memory(pic.data()).unwrap_or_else(|_| {
+                            image::DynamicImage::new_rgb8(96 * mult, 96 * mult)
+                        });
+                        d = d.resize(96 * mult, 96 * mult, image::imageops::FilterType::Nearest);
+                        d
+                    }
+                    None => image::DynamicImage::new_rgb8(96 * mult, 96 * mult),
+                };
+
+                Ok::<_, color_eyre::Report>(dyn_img)
+            })
+            .await??
         }
         _ => unreachable!(),
     };
@@ -145,7 +183,7 @@ async fn match_kind(
         Some(k)
             if matches!(
                 k.matcher_type(),
-                infer::MatcherType::Video | infer::MatcherType::Image
+                infer::MatcherType::Video | infer::MatcherType::Image | infer::MatcherType::Audio
             ) =>
         {
             let dyn_img = load_img(file.path.clone(), k).await?;
@@ -159,27 +197,4 @@ async fn match_kind(
         _ => Preview::Binary,
     };
     Ok(prev)
-}
-
-async fn probe_w_h(path: PathBuf) -> Result<(u32, u32)> {
-    let cmd = Command::new("ffprobe")
-        .arg("-v")
-        .arg("error")
-        .arg("-select_streams")
-        .arg("v:0")
-        .arg("-show_entries")
-        .arg("stream=width,height")
-        .arg("-of")
-        .arg("csv=s=x:p=0")
-        .arg(path)
-        .output()
-        .await?;
-
-    let output = String::from_utf8_lossy(&cmd.stdout);
-    let (w, h) = output
-        .trim()
-        .split_once("x")
-        .context("invalid dimenstions")?;
-
-    Ok((w.parse()?, h.parse()?))
 }
