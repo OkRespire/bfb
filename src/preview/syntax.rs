@@ -9,6 +9,17 @@ use syntect::easy::HighlightLines;
 
 use super::{SS, TS};
 
+/// Syntax-highlights the contents of files using Syntect
+///
+/// Only the first 50 lines are highlighted. If the file's syntax
+/// cannot be identified, plain-text highlighting is used.
+///
+/// # Arguments
+/// - `file_path`- Path of the file.
+/// - `contents` - Contents of the file.
+///
+/// # Returns
+/// A `Text<'a>` containing the syntax-highlighted contents.
 pub fn syntax_highlight<'a>(
     file_path: PathBuf,
     contents: String,

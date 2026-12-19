@@ -28,17 +28,21 @@ A simple TUI file browser built with ratatui. WIP. This is mostly a learning pro
 - [x] Modify and add new files
 - [x] Add new Error types that can display on the frontend
 - [x] Mouse support
-- [ ] File Previews
+- [x] File Previews
 - [ ] Custom keybindings (needs config file)
 - [ ] Add more Nerd Font icons for file
 - [ ] Add customisation
-- [ ] Iron out the creases (unseen bugs)
+- [ ] Iron out the creases (unseen bugs and more features)
 
 
 ## Requirements
-- Rust (for source)
-- xdg-open
-- Any Nerd Font
+## Requirements
+- Rust (for building from source)
+- `xdg-open`
+- A Nerd Font
+- A terminal emulator supporting the Kitty graphics protocol
+- `chafa`
+- `pkg-config`
 
 ## Building
 To build you can do

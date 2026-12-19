@@ -34,15 +34,22 @@ impl Debug for Preview {
         }
     }
 }
+/// Holds the current preview and the state required to manage preview requests.
 #[derive(Debug)]
 pub struct PreviewState {
     pub content: Option<Preview>,
-    // pub loading: bool,
+    /// ID of the latest preview request.
+    ///
+    /// Used to prevent outdated preview results from replacing newer ones.
     pub request_id: u64,
     pub picker: Picker,
 }
 
 impl PreviewState {
+    /// Creates a new preview state.
+    ///
+    /// # Errors
+    /// Returns an error if the terminal image protocol cannot be detected.
     pub fn new() -> Result<Self> {
         Ok(Self {
             content: None,
@@ -57,6 +64,22 @@ impl PreviewState {
     }
 }
 
+/// Generates a preview for the currently selected file.
+///
+/// Supports directories, text files, images, audio files, and videos.
+/// Files that cannot be previewed are represented as `Preview::Binary`
+/// or `Preview::Unsupported`.
+///
+/// # Arguments
+/// - `curr_file_op` - Currently selected file entry, if it exists.
+/// - `picker` - Image protocol picker used for image previews
+///
+/// # Returns
+/// The generated preview
+///
+/// # Errors
+/// Returns an error if reading the file, generating a thumbnail,
+/// or processing its contents fails.
 pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Result<Preview> {
     let file = match curr_file_op {
         Some(fe) => fe,

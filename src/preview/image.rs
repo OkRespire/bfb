@@ -7,6 +7,19 @@ use lofty::{file::TaggedFileExt, picture::PictureType};
 use std::{path::PathBuf, process::Stdio};
 use tokio::{io::AsyncReadExt, process::Command};
 
+/// Loads an image preview for the given file.
+///
+/// Supports image, video and audio files.
+///
+/// # Arguments
+/// - `path` - Path for the file given.
+/// - `k` - The kind of file provided, either Image, Video or Audio.
+///
+/// # Returns
+/// - A resized `DynamicImage`
+///
+/// # Errors
+/// - Returns an error if the image cannot be processed or FFmpeg fails.
 pub async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
     let mult = 10;
     let img = match k.matcher_type() {
@@ -36,6 +49,10 @@ pub async fn load_img(path: PathBuf, k: infer::Type) -> Result<DynamicImage> {
     Ok(img)
 }
 
+/// Extracts cover artwork from an audio file.
+///
+/// Prefers front-cover artwork and falls back to the first available picture.
+/// Returns a blank placeholder if no valid artwork is available.
 fn find_cover(path: PathBuf, mult: u32) -> Result<DynamicImage> {
     let tagged_path = lofty::read_from_path(path)?;
     let tag = tagged_path
@@ -60,6 +77,10 @@ fn find_cover(path: PathBuf, mult: u32) -> Result<DynamicImage> {
     Ok(dyn_img)
 }
 
+/// Generates a video thumbnail using FFmpeg.
+///
+/// Scales the extracted frame to fit within the preview dimensions
+/// while preserving its aspect ratio.
 async fn generate_video_thumbnail(path: PathBuf, mult: u32) -> Result<DynamicImage> {
     let mut child = Command::new("ffmpeg")
         .arg("-i")
