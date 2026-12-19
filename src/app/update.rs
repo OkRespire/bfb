@@ -16,6 +16,7 @@ impl App {
                         cmv.move_up();
                     } else {
                         self.dir_view.move_up();
+                        return Command::UpdatePreview;
                     }
                 }
                 Message::MoveDown => {
@@ -23,6 +24,7 @@ impl App {
                         cmv.move_down();
                     } else {
                         self.dir_view.move_down();
+                        return Command::UpdatePreview;
                     }
                 }
                 Message::Open => {
@@ -91,6 +93,7 @@ impl App {
                         cmv.selected = i
                     } else {
                         self.dir_view.select(i);
+                        return Command::UpdatePreview;
                     }
                 }
                 Message::ContextMenu(mt) => {
@@ -119,6 +122,14 @@ impl App {
                         }
                     }
                 },
+                Message::PreviewLoaded {
+                    request_id,
+                    preview,
+                } => {
+                    if request_id == self.preview.request_id {
+                        self.preview.content = Some(preview);
+                    }
+                }
             }
         }
         Command::None

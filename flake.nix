@@ -42,8 +42,13 @@
           src = craneLib.cleanCargoSource (craneLib.path ./.);
 
           strictDeps = true;
+          buildInputs = [
+            pkgs.chafa
+            pkgs.glib
+          ];
 
           nativeBuildInputs = [
+            pkgs.pkg-config
             pkgs.makeWrapper
           ]
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -104,8 +109,18 @@
           packages = [
             devToolchain
             pkgs.mold
+            pkgs.ffmpeg
           ]
           ++ runtimeDeps;
+
+          nativeBuildInputs = [
+            pkgs.pkg-config
+          ];
+
+          buildInputs = [
+            pkgs.glib
+            pkgs.chafa
+          ];
         };
       }
     );

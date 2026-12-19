@@ -1,16 +1,17 @@
+use std::io::Error;
+
 use super::{App, HitTarget, Message, Mode, MouseTarget};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use futures::{FutureExt, StreamExt};
 use ratatui::{DefaultTerminal, layout::Position};
 impl App {
     /// Reads the crossterm events and updates the state of [`App`].
     pub async fn handle_crossterm_events(
         &mut self,
+        event: Option<Result<Event, Error>>,
         terminal: &mut DefaultTerminal,
     ) -> color_eyre::Result<()> {
-        let event = self.event_stream.next().fuse().await;
         match event {
             Some(Ok(evt)) => match evt {
                 Event::Key(key) if key.kind == KeyEventKind::Press => {

@@ -1,4 +1,4 @@
-use std::process::Stdio;
+use std::{process::Stdio, time::Duration};
 
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
@@ -8,8 +8,9 @@ use crossterm::{
 use ratatui::DefaultTerminal;
 
 use color_eyre::Result;
+use tokio_util::sync::CancellationToken;
 
-use crate::{error::AppError, fs::EntryType};
+use crate::{app::Message, error::AppError, fs::EntryType, preview::new_prev};
 
 use super::{App, Command};
 
@@ -61,6 +62,8 @@ impl App {
                             if let Err(e) = self.dir_view.open_dir().await {
                                 self.error = Some(e);
                             };
+
+                            self.update_preview().await;
                         }
                         EntryType::File => {
                             self.handle_file(terminal).await?;
@@ -73,6 +76,8 @@ impl App {
                                     };
                                 } else {
                                     self.handle_file(terminal).await?;
+
+                                    self.update_preview().await;
                                 }
                             }
                             None => return Ok(()),
@@ -80,7 +85,11 @@ impl App {
                     }
                 }
             }
-            Command::GoParent => self.dir_view.go_parent().await?,
+            Command::GoParent => {
+                self.dir_view.go_parent().await?;
+
+                self.update_preview().await;
+            }
             Command::Delete { permanent: normal } => {
                 if let Err(e) = self.dir_view.delete(normal).await {
                     self.error = Some(e)
@@ -98,8 +107,42 @@ impl App {
                     self.error = Some(e)
                 }
             }
+            Command::UpdatePreview => {
+                self.update_preview().await;
+            }
         }
 
         Ok(())
+    }
+
+    async fn update_preview(&mut self) {
+        let file = self.dir_view.get_curr_file().cloned();
+
+        if let Some(token) = self.token.take() {
+            token.cancel();
+        }
+
+        let token = CancellationToken::new();
+        self.token = Some(token.clone());
+        let tx = self.tx.clone();
+        let picker = self.preview.picker.clone();
+        let request_id = self.preview.next_request_id();
+
+        tokio::spawn(async move {
+            tokio::select! {
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                let preview = match new_prev(file.as_ref(), picker).await {
+                    Ok(p) => p,
+                    Err(e) => panic!("{}", e),
+                };
+                tx.send(Message::PreviewLoaded {
+                    request_id,
+                    preview,
+                })
+                .await
+            },
+            _ = token.cancelled() => {Ok(())},
+            }
+        });
     }
 }
