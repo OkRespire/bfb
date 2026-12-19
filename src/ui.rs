@@ -1,4 +1,3 @@
-use color_eyre::Result;
 use std::{rc::Rc, time::SystemTime};
 
 use ratatui::{
@@ -7,7 +6,7 @@ use ratatui::{
     style::{Color, Style, Stylize},
     widgets::{Block, Cell, Clear, List, ListItem, Paragraph, Row, Table},
 };
-use ratatui_image::{StatefulImage, picker::Picker, protocol::StatefulProtocol};
+use ratatui_image::StatefulImage;
 
 const MIN: u64 = 60;
 const HOUR: u64 = 60 * MIN;
@@ -108,7 +107,7 @@ impl App {
         };
         match preview {
             crate::preview::Preview::Text(s) => {
-                let p = Paragraph::new(s.as_str()).block(Block::bordered().title("Preview"));
+                let p = Paragraph::new(s.clone()).block(Block::bordered().title("Preview"));
                 frame.render_widget(p, area);
             }
             crate::preview::Preview::Image(img) => {

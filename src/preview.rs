@@ -1,10 +1,5 @@
 use core::fmt;
-use std::{
-    fmt::Debug,
-    fs,
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::{fmt::Debug, fs, path::PathBuf, process::Stdio};
 
 use crate::fs::{FileEntry, get_files};
 use color_eyre::{
@@ -12,15 +7,22 @@ use color_eyre::{
     eyre::{ContextCompat, eyre},
 };
 use image::DynamicImage;
-use lofty::{
-    file::{AudioFile, TaggedFileExt},
-    picture::PictureType,
+use lofty::{file::TaggedFileExt, picture::PictureType};
+use ratatui::{
+    style::Style,
+    text::{Line, Span},
 };
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
+use syntect::{easy::HighlightLines, highlighting::ThemeSet, parsing::SyntaxSet};
 use tokio::{io::AsyncReadExt, process::Command};
 
+lazy_static::lazy_static! {
+    pub static ref SS: SyntaxSet = SyntaxSet::load_defaults_newlines();
+    pub static ref TS: ThemeSet = ThemeSet::load_defaults();
+}
+
 pub enum Preview {
-    Text(String),
+    Text(ratatui::text::Text<'static>),
     Image(StatefulProtocol),
     Binary,
     Directory(Vec<FileEntry>),
@@ -192,9 +194,44 @@ async fn match_kind(
         }
         _ if file.is_text_file().await? => {
             let file_contents = fs::read_to_string(&file.path)?;
-            Preview::Text(file_contents)
+            let highlighted_contents = syntax_highlight(file.path.clone(), file_contents)?;
+            Preview::Text(highlighted_contents)
         }
         _ => Preview::Binary,
     };
     Ok(prev)
+}
+
+fn syntax_highlight<'a>(file_path: PathBuf, contents: String) -> Result<ratatui::text::Text<'a>> {
+    let syntax = SS
+        .find_syntax_for_file(file_path)?
+        .unwrap_or_else(|| SS.find_syntax_plain_text());
+
+    let mut h = HighlightLines::new(syntax, &TS.themes["base16-ocean.dark"]);
+
+    let lines = contents
+        .lines()
+        .take(50)
+        .map(|line| {
+            let ranges = h.highlight_line(line, &SS).unwrap_or_default();
+
+            let spans: Vec<Span<'static>> = ranges
+                .into_iter()
+                .map(|(style, text)| {
+                    Span::styled(
+                        text.to_owned(),
+                        Style::default().fg(convert_syntect_color(style.foreground)),
+                    )
+                })
+                .collect();
+
+            Line::from(spans)
+        })
+        .collect::<Vec<_>>();
+
+    Ok(ratatui::text::Text::from(lines))
+}
+
+fn convert_syntect_color(color: syntect::highlighting::Color) -> ratatui::style::Color {
+    ratatui::style::Color::Rgb(color.r, color.g, color.b)
 }

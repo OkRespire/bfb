@@ -141,7 +141,7 @@ impl App {
                 })
                 .await
             },
-            _ =token.cancelled() => {Ok(())},
+            _ = token.cancelled() => {Ok(())},
             }
         });
     }
