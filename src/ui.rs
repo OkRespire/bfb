@@ -31,7 +31,7 @@ impl App {
         let main_area = chunks[1];
         let status_area = chunks[2];
         let main_chunks =
-            Layout::horizontal([Constraint::Percentage(65), Constraint::Percentage(35)])
+            Layout::horizontal([Constraint::Percentage(60), Constraint::Percentage(40)])
                 .split(main_area);
         let status_chunks = Layout::horizontal([
             Constraint::Max(8),
