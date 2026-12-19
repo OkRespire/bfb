@@ -21,6 +21,7 @@ use ratatui::{
     widgets::TableState,
 };
 use tokio::sync::mpsc::{self, Receiver, Sender};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Debug, Default)]
 pub struct Input {
@@ -128,6 +129,7 @@ pub struct App {
 
     pub rx: Receiver<Message>,
     pub tx: Sender<Message>,
+    pub token: Option<CancellationToken>,
     pub config: Config,
     pub mode: Mode,
     pub table_state: TableState,
@@ -153,6 +155,7 @@ impl App {
             table_area: Rect::default(),
             rx,
             tx,
+            token: None,
         })
     }
 

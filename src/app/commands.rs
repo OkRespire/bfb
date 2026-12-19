@@ -1,4 +1,4 @@
-use std::process::Stdio;
+use std::{process::Stdio, time::Duration};
 
 use crossterm::{
     event::{DisableMouseCapture, EnableMouseCapture},
@@ -8,6 +8,7 @@ use crossterm::{
 use ratatui::DefaultTerminal;
 
 use color_eyre::Result;
+use tokio_util::sync::CancellationToken;
 
 use crate::{app::Message, error::AppError, fs::EntryType, preview::new_prev};
 
@@ -116,19 +117,32 @@ impl App {
 
     async fn update_preview(&mut self) {
         let file = self.dir_view.get_curr_file().cloned();
+
+        if let Some(token) = self.token.take() {
+            token.cancel();
+        }
+
+        let token = CancellationToken::new();
+        self.token = Some(token.clone());
         let tx = self.tx.clone();
         let picker = self.preview.picker.clone();
         let request_id = self.preview.next_request_id();
+
         tokio::spawn(async move {
-            let preview = match new_prev(file.as_ref(), picker).await {
-                Ok(p) => p,
-                Err(e) => panic!("{}", e),
-            };
-            tx.send(Message::PreviewLoaded {
-                request_id,
-                preview,
-            })
-            .await
+            tokio::select! {
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                let preview = match new_prev(file.as_ref(), picker).await {
+                    Ok(p) => p,
+                    Err(e) => panic!("{}", e),
+                };
+                tx.send(Message::PreviewLoaded {
+                    request_id,
+                    preview,
+                })
+                .await
+            },
+            _ =token.cancelled() => {Ok(())},
+            }
         });
     }
 }
