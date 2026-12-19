@@ -13,7 +13,7 @@ A simple TUI file browser built with ratatui. WIP. This is mostly a learning pro
 - Right Click - Open Context Menu
 
 # Example
-![BFB in action](./assets/demo.gif)
+![BFB in action](./assets/v0.1.0.alpha-2.gif)
 
 
 ## Features
