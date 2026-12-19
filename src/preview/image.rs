@@ -1,7 +1,6 @@
 use color_eyre::{
     Result,
     eyre::{ContextCompat, eyre},
-    owo_colors::colors::xterm::FrenchPassLightBlue,
 };
 use image::DynamicImage;
 use lofty::{file::TaggedFileExt, picture::PictureType};
