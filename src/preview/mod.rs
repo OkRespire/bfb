@@ -18,7 +18,6 @@ lazy_static::lazy_static! {
 pub enum Preview {
     Text(ratatui::text::Text<'static>),
     Image(StatefulProtocol),
-    Binary,
     Directory(Vec<FileEntry>),
     Unsupported,
 }
@@ -28,7 +27,6 @@ impl Debug for Preview {
         match self {
             Preview::Text(s) => f.debug_tuple("Text").field(s).finish(),
             Preview::Image(_) => f.debug_tuple("Image").field(&"<image>").finish(),
-            Preview::Binary => write!(f, "Binary"),
             Preview::Directory(files) => f.debug_tuple("Directory").field(files).finish(),
             Preview::Unsupported => write!(f, "Unsupported"),
         }
@@ -67,8 +65,7 @@ impl PreviewState {
 /// Generates a preview for the currently selected file.
 ///
 /// Supports directories, text files, images, audio files, and videos.
-/// Files that cannot be previewed are represented as `Preview::Binary`
-/// or `Preview::Unsupported`.
+/// Files that cannot be previewed are represented as `Preview::Unsupported`.
 ///
 /// # Arguments
 /// - `curr_file_op` - Currently selected file entry, if it exists.
@@ -88,7 +85,10 @@ pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Resul
     let kind = file.file_type();
     let content = match file.ent_type {
         crate::fs::EntryType::Directory => {
-            let files = get_files(&file.path).await?;
+            let files = match get_files(&file.path).await {
+                Ok(f) => f,
+                Err(_) => return Ok(Preview::Unsupported),
+            };
             Preview::Directory(files)
         }
         crate::fs::EntryType::File => match_kind(kind, file, picker).await?,
@@ -97,7 +97,10 @@ pub async fn new_prev(curr_file_op: Option<&FileEntry>, picker: Picker) -> Resul
         } => match is_dir {
             Some(dir) => {
                 if dir {
-                    let files = get_files(path).await?;
+                    let files = match get_files(&path).await {
+                        Ok(f) => f,
+                        Err(_) => return Ok(Preview::Unsupported),
+                    };
                     Preview::Directory(files)
                 } else {
                     match_kind(kind, file, picker).await?
@@ -122,16 +125,25 @@ async fn match_kind(
                 infer::MatcherType::Video | infer::MatcherType::Image | infer::MatcherType::Audio
             ) =>
         {
-            let dyn_img = image::load_img(file.path.clone(), k).await?;
+            let dyn_img = match image::load_img(file.path.clone(), k).await {
+                Ok(d) => d,
+                Err(_) => return Ok(Preview::Unsupported),
+            };
             let img = picker.new_resize_protocol(dyn_img);
             Preview::Image(img)
         }
         _ if file.is_text_file().await? => {
-            let file_contents = fs::read_to_string(&file.path).await?;
-            let highlighted_contents = syntax_highlight(file.path.clone(), file_contents)?;
+            let file_contents = match fs::read_to_string(&file.path).await {
+                Ok(f) => f,
+                Err(_) => return Ok(Preview::Unsupported),
+            };
+            let highlighted_contents = match syntax_highlight(file.path.clone(), file_contents) {
+                Ok(f) => f,
+                Err(_) => return Ok(Preview::Unsupported),
+            };
             Preview::Text(highlighted_contents)
         }
-        _ => Preview::Binary,
+        _ => Preview::Unsupported,
     };
     Ok(prev)
 }

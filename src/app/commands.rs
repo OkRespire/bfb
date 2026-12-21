@@ -7,7 +7,7 @@ use crossterm::{
 };
 use ratatui::DefaultTerminal;
 
-use color_eyre::Result;
+use color_eyre::{Result, eyre::Error};
 use tokio_util::sync::CancellationToken;
 
 use crate::{app::Message, error::AppError, fs::EntryType, preview::new_prev};
@@ -131,18 +131,21 @@ impl App {
 
         tokio::spawn(async move {
             tokio::select! {
-            _ = tokio::time::sleep(Duration::from_millis(100)) => {
-                let preview = match new_prev(file.as_ref(), picker).await {
-                    Ok(p) => p,
-                    Err(e) => panic!("{}", e),
-                };
-                tx.send(Message::PreviewLoaded {
-                    request_id,
-                    preview,
-                })
-                .await
-            },
-            _ = token.cancelled() => {Ok(())},
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {
+                    match new_prev(file.as_ref(), picker).await {
+                               Ok(preview) => {
+                                   let _ = tx.send(Message::PreviewLoaded {
+                                       request_id,
+                                       preview,
+                                   }).await;
+                               }
+                               Err(e) => {
+                                   tracing::error!("Preview generation failed: {e}");
+                               }
+                           }
+                    Ok::<(),Error>(())
+                },
+                _ = token.cancelled() => Ok(()),
             }
         });
     }

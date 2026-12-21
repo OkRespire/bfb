@@ -117,11 +117,6 @@ impl App {
                 let img_state = StatefulImage::default();
                 frame.render_stateful_widget(img_state, inner_area, img);
             }
-            crate::preview::Preview::Binary => {
-                let p = Paragraph::new("Binary File, No preview")
-                    .block(Block::bordered().title("Preview"));
-                frame.render_widget(p, area);
-            }
             crate::preview::Preview::Directory(items) => {
                 let list_item: Vec<ListItem> = items
                     .iter()
