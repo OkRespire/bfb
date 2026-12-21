@@ -1,6 +1,6 @@
 [package]
 name = "bfb"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 description = "Boring File Browser: A simple file browser"
 authors = ["OkRespire <148709418+OkRespire@users.noreply.github.com.>"]
 license = "MIT"

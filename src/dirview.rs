@@ -1,4 +1,4 @@
-use color_eyre::{Result, eyre::eyre};
+use color_eyre::Result;
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
