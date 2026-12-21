@@ -1,4 +1,4 @@
-use color_eyre::Result;
+use color_eyre::{Result, eyre::eyre};
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -199,8 +199,7 @@ impl DirView {
                     n += 1
                 }
                 let src = f.path.clone();
-                let dest = self.cwd.join(candidate);
-                self.paste_dir(&src, &dest).await?
+                self.paste_dir(&src, &candidate).await?
             }
         }
         self.yanked = None;
@@ -217,6 +216,15 @@ impl DirView {
     }
 
     async fn paste_dir(&self, src: &Path, dest: &Path) -> Result<(), AppError> {
+        if dest.starts_with(src) {
+            return Err(AppError::from_io(
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "Cannot copy a directory into itself",
+                ),
+                dest,
+            ));
+        }
         match fs::create_dir(dest).await {
             Ok(_) => {}
             Err(e) => return Err(AppError::from_io(e, &dest)),
@@ -233,6 +241,7 @@ impl DirView {
         } {
             let src_path = entry.path();
             let dest_path = dest.join(entry.file_name());
+            tracing::debug!(?src_path, ?dest_path);
             let ft = match entry.file_type().await {
                 Ok(ft) => ft,
                 Err(e) => return Err(AppError::from_io(e, &entry.path())),

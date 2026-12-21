@@ -91,6 +91,8 @@ impl App {
                 if let Err(e) = self.dir_view.delete(normal).await {
                     self.error = Some(e)
                 }
+                self.dir_view.refresh().await?;
+                self.update_preview().await;
             }
             Command::Rename { input } => self.dir_view.rename(input.text).await?,
             Command::Add { input } => {
@@ -103,6 +105,8 @@ impl App {
                 if let Err(e) = self.dir_view.paste().await {
                     self.error = Some(e)
                 }
+                self.dir_view.refresh().await?;
+                self.update_preview().await;
             }
             Command::UpdatePreview => {
                 self.update_preview().await;
